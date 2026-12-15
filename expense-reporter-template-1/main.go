@@ -267,29 +267,14 @@ func (e *MissingScopesError) Error() string {
 	return "missing required Google scopes"
 }
 
-// GetGoogleToken validates the user's auth token and returns a fresh Google access token.
-func (pc *PlatformClient) GetGoogleToken(authToken string, returnTo string) (string, error) {
-	resp, err := pc.doRequest("POST", "/api/auth/v1/tokens/validate", nil, "", authToken)
-	if err != nil {
-		return "", fmt.Errorf("validate token failed: %w", err)
+// GetGoogleToken returns a fresh Google access token for the signed-in user.
+// Who the user is comes from the X-User-Id header the Dibbla gateway sets on
+// every request; the auth token is only used to make the call as them.
+func (pc *PlatformClient) GetGoogleToken(userID string, authToken string, returnTo string) (string, error) {
+	if userID == "" {
+		return "", fmt.Errorf("no X-User-Id on the request")
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("token validation returned %d", resp.StatusCode)
-	}
-
-	var uc struct {
-		UserID string `json:"user_id"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&uc); err != nil {
-		return "", fmt.Errorf("decode validate response: %w", err)
-	}
-	if uc.UserID == "" {
-		return "", fmt.Errorf("no user_id in validate response")
-	}
-
-	tokenURL := fmt.Sprintf("%s/auth/oauth/google/token?user_id=%s&scopes=%s", pc.gatewayURL, uc.UserID, url.QueryEscape(requiredGoogleScope))
+	tokenURL := fmt.Sprintf("%s/auth/oauth/google/token?user_id=%s&scopes=%s", pc.gatewayURL, url.QueryEscape(userID), url.QueryEscape(requiredGoogleScope))
 	if returnTo != "" {
 		tokenURL += "&return_to=" + url.QueryEscape(returnTo)
 	}
@@ -638,8 +623,11 @@ func getSessionID(c *fiber.Ctx) string {
 // ---------------------------------------------------------------------------
 
 // getAuthToken returns the auth token for gateway requests.
-// In dev mode (MODE=dev), it uses DIBBLA_API_TOKEN from the environment.
-// In production, it reads the auth_token cookie set by the gateway proxy.
+// In dev mode (MODE=dev), it uses DIBBLA_TOKEN from the environment.
+// In production, it reads the auth_token cookie the Dibbla gateway hands the
+// app's server: the app's own session for this user, valid for this app's
+// calls only. Never log, store or send it anywhere else. Who the user is
+// comes from the X-User-Id / X-User-Email headers (see userID).
 func getAuthToken(c *fiber.Ctx) string {
 	if os.Getenv("MODE") == "dev" {
 		if token := os.Getenv("DIBBLA_TOKEN"); token != "" {
@@ -647,6 +635,16 @@ func getAuthToken(c *fiber.Ctx) string {
 		}
 	}
 	return c.Cookies("auth_token")
+}
+
+// userID returns the signed-in user, as the Dibbla gateway reports it.
+func userID(c *fiber.Ctx) string {
+	if os.Getenv("MODE") == "dev" {
+		if id := os.Getenv("DIBBLA_USER_ID"); id != "" {
+			return id
+		}
+	}
+	return c.Get("X-User-Id")
 }
 
 // ---------------------------------------------------------------------------
@@ -770,7 +768,7 @@ func main() {
 			return c.JSON(fiber.Map{"ok": true}) // no auth token yet, proxy will handle login
 		}
 		returnTo := c.Protocol() + "://" + c.Hostname()
-		_, tokenErr := platform.GetGoogleToken(authToken, returnTo)
+		_, tokenErr := platform.GetGoogleToken(userID(c), authToken, returnTo)
 		if tokenErr != nil {
 			var scopeErr *MissingScopesError
 			if errors.As(tokenErr, &scopeErr) {
@@ -827,7 +825,7 @@ func main() {
 		}
 
 		// 3. Get Google token and create sheet
-		googleToken, tokenErr := platform.GetGoogleToken(authToken, c.Protocol()+"://"+c.Hostname())
+		googleToken, tokenErr := platform.GetGoogleToken(userID(c), authToken, c.Protocol()+"://"+c.Hostname())
 		if tokenErr != nil {
 			log.Printf("Failed to get Google token: %v", tokenErr)
 			var scopeErr *MissingScopesError
