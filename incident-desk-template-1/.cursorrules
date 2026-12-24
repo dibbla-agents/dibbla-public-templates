@@ -8,11 +8,11 @@ stubs.
 
 ## Stack
 
-- **Backend:** Go 1.23+, Go Fiber v2 — serves embedded static files and the API.
+- **Backend:** Go 1.25+, Go Fiber v2 — serves embedded static files and the API.
 - **Database:** Postgres via the standard library `database/sql` + `lib/pq`.
 - **Frontend:** React, TypeScript, Tailwind CSS v4, Vite — build output goes to
   `dist/` at repo root.
-- **Deploy:** Three-stage Docker (`node:22-alpine` → `golang:1.24-alpine` →
+- **Deploy:** Three-stage Docker (`node:22-alpine` → `golang:1.26-alpine` →
   `alpine:3.20`), default port 80.
 
 ## Project layout
@@ -119,8 +119,8 @@ When the user asks to deploy, use the **Dibbla CLI skill**:
 - **Copy all Go files:** the Dockerfile uses `COPY *.go ./` and
   `go build -o /server .` so `db.go`, `routes.go`, `ai.go` resolve. If you add a
   sub-package, add a `COPY` for its directory.
-- **Go version alignment:** `go.mod` (`go 1.23.6`) is built by the
-  `golang:1.24-alpine` image. If a dependency later requires a newer Go, bump
+- **Go version alignment:** `go.mod` (`go 1.25.0`) is built by the
+  `golang:1.26-alpine` image. If a dependency later requires a newer Go, bump
   both together.
 - **`.dockerignore` must NOT exclude `*.md`.** `REVIEW.md` and `docs/` are
   markdown and must reach the image; a stale `*.md` rule silently strips them.

@@ -4,7 +4,7 @@ This project is a Go Fiber backend with a React/TypeScript/Tailwind frontend. Th
 
 ## Stack
 
-- **Backend:** Go 1.24+, Go Fiber v2 — serves embedded static files and API. Includes PDF text extraction, Google Sheets integration, and Claude inference via the Dibbla AI Gateway.
+- **Backend:** Go 1.25+, Go Fiber v2 — serves embedded static files and API. Includes PDF text extraction, Google Sheets integration, and Claude inference via the Dibbla AI Gateway.
 - **Frontend:** React, TypeScript, Tailwind CSS v4, Vite — build output goes to `dist/` at repo root.
 - **Deploy:** Single-stage Docker (Alpine), default port 80.
 
@@ -82,7 +82,7 @@ When the user asks to deploy, use the **Dibbla CLI skill** (see `.claude/skills/
 ## Docker & Dibbla build (lessons learned)
 
 - **Dockerfile must include all Go packages:** Copy every package the app needs (e.g. `COPY db/ ./db/`). Build the module with `go build .`, not `go build main.go`, so imports like `expense-reporter-template-1/db` resolve.
-- **Go version alignment:** The Go version in `go.mod` and the Docker image (e.g. `golang:1.24-alpine`) must satisfy all dependencies. If the build fails with "requires go >= 1.24.0", use Go 1.24 in both; do not mix `go 1.23` with images or vendor trees that require 1.24.
+- **Go version alignment:** The Go version in `go.mod` and the Docker image (e.g. `golang:1.26-alpine`) must satisfy all dependencies. If the build fails with "requires go >= 1.25.0", the image is older than the `go` line in `go.mod`; use an image at least that new.
 - **Dibbla builder:** Prefer `go mod download` in the Dockerfile (with `ENV GOPROXY=https://proxy.golang.org,direct`) over `-mod=vendor`. Vendored builds can fail on Dibbla when vendor/modules.txt has a higher Go requirement than the image.
 - **Local Vite proxy:** The frontend proxies `/api` to the backend port from `.dev/backend.port` (or `PORT` env, default 8210). The dibbla task sets `PORT=8210` for both processes. When running them manually, `PORT` must be set for the backend *and* for `npm run dev` — otherwise the proxy points somewhere else and you get "http proxy error: /api/...".
 - **Mounted `dist/` files may be read-only:** When working on a mounted volume, Vite cannot overwrite existing files in `dist/`. Build to a temp directory instead: `npx vite build --outDir /tmp/dist --emptyOutDir` from `frontend/`, then copy the output back into `dist/`.
