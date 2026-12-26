@@ -12,8 +12,8 @@ One-Sentence-Summary: "No secrets in the build context, and receipts and tokens 
 ## 1. Secrets & credentials
 - `.env` is excluded from the build context (`.dibblaignore`, `.dockerignore`),
   so a live `DIBBLA_API_TOKEN` cannot reach an image. **Pass.**
-- The user's Dibbla token authenticates AI-gateway and Google calls at request
-  time and is never written to disk or baked into the image. **Pass.**
+- The app's own identity authenticates AI-gateway calls and the signed-in user's
+  session authenticates Google calls, at request time; neither is ever written to disk or baked into the image. **Pass.**
 
 ## 2. Build & dependencies
 - Frontend (`npm run build`) and Go (`go build`) build clean. **Pass.**

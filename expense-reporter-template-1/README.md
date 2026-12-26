@@ -59,5 +59,6 @@ docker run -p 80:80 expense-reporter-template-1
 |----------|-------------|---------|
 | `PORT` | HTTP listen port | `80` |
 | `DIBBLA_AI_GATEWAY_URL` | Dibbla AI Gateway base URL (auto-injected on deploy) | `https://ai.dibbla.net` |
+| `DIBBLA_IDENTITY_TOKEN_FILE` | File with the app's own identity, which its AI calls use (auto-injected on deploy) | — |
 | `DIBBLA_ALIAS` | App alias sent as `X-Dibbla-App` for per-app attribution (auto-injected on deploy) | — |
 | `GATEWAY_URL` | Dibbla platform gateway (used for the Google OAuth handshake) | `http://localhost:3456` |
