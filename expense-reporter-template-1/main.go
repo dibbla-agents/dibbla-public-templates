@@ -168,9 +168,14 @@ Return a JSON array where each element has these fields:
 If you cannot determine a field, use null.`
 
 // ExtractExpenses calls Claude via the Dibbla AI Gateway to extract structured
-// expense data from raw receipt text. The user's Dibbla token authenticates the
-// call; the gateway swaps it for the platform-managed Anthropic key.
-func (pc *PlatformClient) ExtractExpenses(receiptsText string, authToken string, hostname string) ([]Expense, error) {
+// expense data from raw receipt text. The app's own identity (aiToken)
+// authenticates the call; the gateway swaps it for the platform-managed
+// Anthropic key.
+func (pc *PlatformClient) ExtractExpenses(receiptsText string, hostname string) ([]Expense, error) {
+	token, err := aiToken()
+	if err != nil {
+		return nil, err
+	}
 	aiGatewayURL := strings.TrimRight(os.Getenv("DIBBLA_AI_GATEWAY_URL"), "/")
 	if aiGatewayURL == "" {
 		aiGatewayURL = "https://ai.dibbla.net"
@@ -190,7 +195,7 @@ func (pc *PlatformClient) ExtractExpenses(receiptsText string, authToken string,
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-api-key", authToken)
+	req.Header.Set("x-api-key", token)
 	req.Header.Set("anthropic-version", "2023-06-01")
 	alias := os.Getenv("DIBBLA_ALIAS")
 	if alias == "" {
@@ -622,7 +627,28 @@ func getSessionID(c *fiber.Ctx) string {
 // Helpers — auth token resolution
 // ---------------------------------------------------------------------------
 
-// getAuthToken returns the auth token for gateway requests.
+// aiToken is what the app shows the AI gateway: its own identity, from the file
+// DIBBLA_IDENTITY_TOKEN_FILE names in every deployed app. The file is read on
+// every call because Dibbla replaces the token about once an hour. On your
+// own machine there is no such file, and DIBBLA_TOKEN is used. Never log, store
+// or send it anywhere else.
+func aiToken() (string, error) {
+	path := os.Getenv("DIBBLA_IDENTITY_TOKEN_FILE")
+	if path == "" {
+		if token := os.Getenv("DIBBLA_TOKEN"); token != "" {
+			return token, nil
+		}
+		return "", fmt.Errorf("no app identity: DIBBLA_IDENTITY_TOKEN_FILE is not set (on your own machine, set DIBBLA_TOKEN)")
+	}
+	token, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read app identity: %w", err)
+	}
+	return strings.TrimSpace(string(token)), nil
+}
+
+// getAuthToken returns the signed-in user's token, for the Google calls made for
+// them. AI calls use aiToken.
 // In dev mode (MODE=dev), it uses DIBBLA_TOKEN from the environment.
 // In production, it reads the auth_token cookie the Dibbla gateway hands the
 // app's server: the app's own session for this user, valid for this app's
@@ -818,7 +844,7 @@ func main() {
 		}
 
 		// 2. Extract expenses via the Dibbla AI Gateway
-		expenses, err := platform.ExtractExpenses(receiptsText, authToken, c.Hostname())
+		expenses, err := platform.ExtractExpenses(receiptsText, c.Hostname())
 		if err != nil {
 			log.Printf("Expense extraction failed: %v", err)
 			return c.Status(500).JSON(fiber.Map{"error": "failed to extract expenses from receipts"})
